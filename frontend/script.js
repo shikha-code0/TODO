@@ -419,8 +419,9 @@ function updateTodayOverview(stats) {
 // Holds tasks loaded from the backend (used for search/filter without re-fetching)
 let allTasks = [];
 
-// The ID of the task currently being edited (null = creating new)
+// The ID and status of the task currently being edited (null = creating new)
 let editingTaskId = null;
+let editingTaskStatus = null;
 
 // Currently active filter value
 let currentFilter = "all";
@@ -563,7 +564,7 @@ function initTaskForm() {
             description: desc,
             category,
             priority,
-            status: "PENDING",
+            status: editingTaskId !== null ? (editingTaskStatus || "PENDING") : "PENDING",
             dueDate: dueDate || null,
             email: getEmail()
         };
@@ -610,6 +611,7 @@ function resetTaskForm() {
     if (taskForm) taskForm.reset();
 
     editingTaskId = null;
+    editingTaskStatus = null;
 
     const submitBtn = taskForm?.querySelector("button[type='submit']");
     if (submitBtn) submitBtn.textContent = "➕ Add Task";
@@ -645,6 +647,7 @@ function editTask(id) {
     if (!task) return;
 
     editingTaskId = id;
+    editingTaskStatus = task.status || "PENDING";
 
     const titleEl    = document.getElementById("taskTitle");
     const descEl     = document.getElementById("taskDescription");
@@ -682,6 +685,8 @@ async function toggleTaskStatus(id, currentStatus) {
         if (response.ok) {
             await loadTasks();
             await loadDashboardStats();
+        } else {
+            showToast("Failed to update task status.", "error");
         }
     } catch (error) {
         showToast("Cannot connect to server.", "error");
@@ -907,7 +912,9 @@ function initNotesPage() {
                     const res = await fetch(API_BASE + "/notes/" + id, {
                         method: "DELETE", headers: { "Authorization": "Bearer " + getToken() }
                     });
+                    if (res.status === 401) { handleUnauthorized(); return; }
                     if (res.ok) { showToast("Note deleted."); await loadNotes(); }
+                    else { showToast("Failed to delete note.", "error"); }
                 } catch (_) { showToast("Cannot connect to server.", "error"); }
             }
 
@@ -1014,10 +1021,12 @@ function initHabitsPage() {
 
         if (e.target.classList.contains("habitToggle")) {
             try {
-                await fetch(API_BASE + "/habits/" + id + "/toggle", {
+                const res = await fetch(API_BASE + "/habits/" + id + "/toggle", {
                     method: "PUT", headers: { "Authorization": "Bearer " + getToken() }
                 });
-                await loadHabits();
+                if (res.status === 401) { handleUnauthorized(); return; }
+                if (res.ok) { await loadHabits(); }
+                else { showToast("Failed to update habit.", "error"); }
             } catch (_) { showToast("Cannot connect to server.", "error"); }
         }
 
@@ -1027,7 +1036,9 @@ function initHabitsPage() {
                 const res = await fetch(API_BASE + "/habits/" + id, {
                     method: "DELETE", headers: { "Authorization": "Bearer " + getToken() }
                 });
+                if (res.status === 401) { handleUnauthorized(); return; }
                 if (res.ok) { showToast("Habit deleted."); await loadHabits(); }
+                else { showToast("Failed to delete habit.", "error"); }
             } catch (_) { showToast("Cannot connect to server.", "error"); }
         }
     });
@@ -1204,7 +1215,9 @@ function initPasswordVaultPage() {
                     const res = await fetch(API_BASE + "/passwords/" + id, {
                         method: "DELETE", headers: { "Authorization": "Bearer " + getToken() }
                     });
+                    if (res.status === 401) { handleUnauthorized(); return; }
                     if (res.ok) { showToast("Password deleted."); await loadPasswords(); }
+                    else { showToast("Failed to delete password.", "error"); }
                 } catch (_) { showToast("Cannot connect to server.", "error"); }
             }
         });
@@ -1328,7 +1341,6 @@ async function initAnalyticsPage() {
         if (!statsRes.ok) { showToast("Failed to load analytics.", "error"); return; }
         const stats = await statsRes.json();
 
-        document.getElementById("analyticsTotal")?.setAttribute("textContent", stats.totalTasks);
         analyticsTotal.textContent = stats.totalTasks;
         const completedEl = document.getElementById("analyticsCompleted");
         const pendingEl   = document.getElementById("analyticsPending");

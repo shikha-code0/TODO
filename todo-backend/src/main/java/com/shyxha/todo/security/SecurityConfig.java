@@ -23,6 +23,7 @@ public class SecurityConfig {
 
                         // Allow API endpoints
                         .requestMatchers(
+                                "/api/health",
                                 "/api/auth/**",
                                 "/api/tasks/**",
                                 "/api/notes/**",
